@@ -21,14 +21,16 @@ export default function JobCard({ job, onDetails }: Props) {
   const isRemote = job.workRemoteAllowed || job.workplaceTypes?.some(t => t.toLowerCase().includes('remote'));
 
   const { applyStatus } = job;
+  const source = (job as { source?: string }).source ?? 'linkedin';
 
   return (
     <div
-      className={`job-card ${applyStatus === 'done' ? 'done' : ''}`}
+      className={`job-card ${applyStatus === 'done' ? 'done' : ''} source-${source}`}
       onClick={onDetails}
       style={{ cursor: 'pointer' }}
     >
       {applyStatus === 'done' && <div className="done-badge">✓ Lettre prête</div>}
+      {source === 'malt' && <div className="source-badge malt">🟠 Malt</div>}
 
       <div className="job-card-body">
         <div className="job-title-row">

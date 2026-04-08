@@ -32,6 +32,25 @@
   border-bottom-left-radius: var(--radius-sm);
 }
 
+.source-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.2rem 0.5rem;
+  border-bottom-right-radius: var(--radius-sm);
+}
+
+.source-badge.malt {
+  background: rgba(255, 100, 50, 0.12);
+  color: #ff6432;
+}
+
+.job-card.source-malt {
+  border-color: rgba(255, 100, 50, 0.2);
+}
+
 .job-card-body {
   flex: 1;
   padding: 1.25rem;

@@ -6,7 +6,7 @@ import JobDetailPanel from './components/JobDetailPanel';
 import CoverLetterModal from './components/CoverLetterModal';
 import './App.css';
 
-type FetchState = 'idle' | 'loading' | 'scraping' | 'polling' | 'error';
+type FetchState = 'idle' | 'loading' | 'scraping' | 'polling' | 'malt-scraping' | 'error';
 
 export default function App() {
   const [jobs, setJobs] = useState<JobWithStatus[]>([]);
@@ -142,7 +142,25 @@ export default function App() {
     }
   };
 
-  const isBusy = fetchState === 'loading' || fetchState === 'scraping' || fetchState === 'polling';
+  const triggerMaltScrape = async () => {
+    setFetchState('malt-scraping');
+    setFetchError('');
+    try {
+      const res = await fetch('/api/malt-scrape', { method: 'POST' });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error ?? `HTTP ${res.status}`);
+      }
+      const { count } = await res.json();
+      showToast(`${count} missions Malt récupérées !`);
+      await loadJobs();
+    } catch (err) {
+      setFetchError(String(err));
+      setFetchState('error');
+    }
+  };
+
+  const isBusy = fetchState === 'loading' || fetchState === 'scraping' || fetchState === 'polling' || fetchState === 'malt-scraping';
 
   return (
     <div className="app">
@@ -158,6 +176,9 @@ export default function App() {
           <button className="ghost" onClick={loadJobs} disabled={isBusy}>
             {fetchState === 'loading' ? <Spinner /> : '↻'} Rafraîchir
           </button>
+          <button className="ghost malt-btn" onClick={triggerMaltScrape} disabled={isBusy}>
+            {fetchState === 'malt-scraping' ? <><Spinner /> Malt…</> : '🟠 Scraper Malt'}
+          </button>
           <button className="primary" onClick={triggerScrape} disabled={isBusy}>
             {fetchState === 'scraping' || fetchState === 'polling' ? (
               <>
@@ -165,7 +186,7 @@ export default function App() {
                 {fetchState === 'polling' ? 'Scraping en cours…' : 'Démarrage…'}
               </>
             ) : (
-              '⚡ Nouveau scraping'
+              '⚡ LinkedIn'
             )}
           </button>
         </div>

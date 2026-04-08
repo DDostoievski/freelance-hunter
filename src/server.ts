@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import Anthropic from '@anthropic-ai/sdk';
+import { scrapeMalt } from './scrapers/malt';
 
 const app = express();
 const PORT = 3002;
@@ -136,14 +137,20 @@ function isFreelance(job: Record<string, unknown>): boolean {
 
 app.get('/api/jobs', async (_req, res) => {
   try {
+    // ── LinkedIn (Apify) ──
     const url = `${APIFY_BASE}/acts/${APIFY_ACTOR}/runs/last/dataset/items?token=${APIFY_TOKEN}&status=SUCCEEDED`;
     const response = await fetch(url);
     if (!response.ok) {
       throw new Error(`Apify responded with ${response.status}: ${await response.text()}`);
     }
-    const jobs = await response.json() as Record<string, unknown>[];
-    const filtered = Array.isArray(jobs) ? jobs.filter(isFreelance) : [];
-    res.json(filtered);
+    const linkedinJobs = await response.json() as Record<string, unknown>[];
+    const filtered = (Array.isArray(linkedinJobs) ? linkedinJobs.filter(isFreelance) : [])
+      .map(j => ({ ...j, source: 'linkedin' }));
+
+    // ── Malt (cache in-memory) ──
+    const maltJobs = maltCache.jobs as Record<string, unknown>[];
+
+    res.json([...filtered, ...maltJobs]);
   } catch (err) {
     console.error('GET /api/jobs error:', err);
     res.status(500).json({ error: String(err) });
@@ -182,6 +189,32 @@ app.get('/api/run-status/:runId', async (req, res) => {
     res.json(result?.data ?? result);
   } catch (err) {
     console.error('GET /api/run-status error:', err);
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+// ── Malt scraping ────────────────────────────────────────────────────────────
+
+// Cache in-memory des missions Malt (évite de relancer le browser à chaque GET /api/jobs)
+let maltCache: { jobs: unknown[]; fetchedAt: number } = { jobs: [], fetchedAt: 0 };
+const MALT_CACHE_TTL_MS = 30 * 60 * 1000; // 30 min
+
+app.post('/api/malt-scrape', async (_req, res) => {
+  const email = process.env.MALT_EMAIL;
+  const password = process.env.MALT_PASSWORD;
+
+  if (!email || !password) {
+    res.status(500).json({ error: 'MALT_EMAIL et MALT_PASSWORD requis dans .env' });
+    return;
+  }
+
+  try {
+    console.log('[Malt] Lancement du scraping…');
+    const missions = await scrapeMalt(email, password);
+    maltCache = { jobs: missions, fetchedAt: Date.now() };
+    res.json({ count: missions.length, missions });
+  } catch (err) {
+    console.error('POST /api/malt-scrape error:', err);
     res.status(500).json({ error: String(err) });
   }
 });
