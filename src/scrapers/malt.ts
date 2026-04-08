@@ -63,37 +63,12 @@ async function isLoggedIn(page: Page): Promise<boolean> {
   }
 }
 
-// ── Login ───────────────────────────────────────────────────────────────────
-
-async function login(page: Page, email: string, password: string): Promise<void> {
-  console.log('[Malt] Login en cours…');
-  await page.goto(`${MALT_BASE}/signin`, { waitUntil: 'domcontentloaded' });
-
-  // Dismiss cookie banner if present
-  try {
-    await page.click('button:has-text("Non merci")', { timeout: 3000 });
-  } catch { /* pas de bandeau */ }
-
-  await page.fill('#email', email);
-  await page.fill('#password', password);
-  await page.click('button:has-text("Connexion")');
-
-  try {
-    await page.waitForURL(/\/(missions|dashboard|profile|s\?)/, { timeout: 20000 });
-    console.log('[Malt] Login réussi → ' + page.url());
-  } catch {
-    const currentUrl = page.url();
-    if (currentUrl.includes('/signin')) {
-      throw new Error('Login Malt échoué — vérifier MALT_EMAIL / MALT_PASSWORD dans .env');
-    }
-  }
-}
-
 // ── Mission extraction ──────────────────────────────────────────────────────
 
 async function scrapePage(page: Page, query: string): Promise<MaltMission[]> {
   const url = `${MALT_BASE}/missions?q=${encodeURIComponent(query)}`;
-  await page.goto(url, { waitUntil: 'networkidle', timeout: 20000 });
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
+  await page.waitForTimeout(2000); // laisser le JS hydrater les cards
 
   // Attendre que les cards soient présentes
   await page.waitForSelector('[class*="mission"], [class*="project"], article, li[class*="card"]', {
@@ -179,7 +154,7 @@ async function logPageStructure(page: Page): Promise<void> {
 
 // ── Export principal ────────────────────────────────────────────────────────
 
-export async function scrapeMalt(email: string, password: string): Promise<MaltMission[]> {
+export async function scrapeMalt(_email: string, _password: string): Promise<MaltMission[]> {
   const browser = await chromium.launch({
     headless: true,
     args: ['--no-sandbox', '--disable-blink-features=AutomationControlled'],
@@ -194,14 +169,21 @@ export async function scrapeMalt(email: string, password: string): Promise<MaltM
   try {
     const page = await context.newPage();
 
-    // Essai session sauvegardée d'abord
+    // Charger la session depuis .malt-session.json (générée par scripts/malt-login.ts)
     const sessionLoaded = await loadSession(context);
-    if (!sessionLoaded || !(await isLoggedIn(page))) {
-      await login(page, email, password);
-      await saveSession(context);
-    } else {
-      console.log('[Malt] Session existante valide');
+    if (!sessionLoaded) {
+      throw new Error(
+        'Session Malt introuvable. Lance d\'abord : npx tsx scripts/malt-login.ts'
+      );
     }
+
+    const loggedIn = await isLoggedIn(page);
+    if (!loggedIn) {
+      throw new Error(
+        'Session Malt expirée. Relance : npx tsx scripts/malt-login.ts'
+      );
+    }
+    console.log('[Malt] Session valide ✓');
 
     const allMissions: MaltMission[] = [];
 
